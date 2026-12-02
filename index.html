@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ベージュダウト｜BEIGE DOUBT</title>
+<meta name="description" content="ベージュに似た9色の中から、色名に「ベージュ」が含まれる色を当てる色当てクイズ。">
+<!-- ===== OGP設定 =====
+     公開前に下の2か所（og:url と og:image）の
+     「USERNAME」と「REPOSITORY」を実際の公開URLに差し替えてください。
+     GitHub Pagesの例：https://USERNAME.github.io/REPOSITORY/
+     OGP画像（ogp.png, 1200×630px）は index.html と同じ階層に配置してください。
+     ===================== -->
+<meta property="og:title" content="ベージュダウト">
+<meta property="og:description" content="9色の中からベージュを探せ！10問連続正解を目指す色当てゲーム。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://nijimogu000.github.io/beige-doubt/">
+<meta property="og:image" content="https://nijimogu000.github.io/beige-doubt/ogp.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="ja_JP">
+<meta name="twitter:card" content="summary_large_image">
+<!-- ===== OGP設定ここまで ===== -->
+<style>
+  :root {
+    --bg: #f7f7f7;
+    --fg: #1f1f1f;
+    --sub: #6b6b6b;
+    --line: #d4d4d4;
+    --gap: 8px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif;
+    line-height: 1.6;
+    overflow-x: hidden;
+    -webkit-text-size-adjust: 100%;
+  }
+  #app {
+    width: 100%;
+    max-width: 460px;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0 auto;
+    padding: 24px 16px 32px;
+    display: flex;
+    flex-direction: column;
+  }
+  .screen { display: none; flex: 1; flex-direction: column; }
+  .screen.active { display: flex; }
+
+  button { font: inherit; color: inherit; }
+  .btn {
+    display: block;
+    width: 100%;
+    padding: 14px 16px;
+    border: 1px solid var(--fg);
+    background: var(--fg);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: .05em;
+    border-radius: 4px;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .btn.ghost { background: transparent; color: var(--fg); }
+  .btn + .btn { margin-top: 10px; }
+  .link {
+    background: none; border: none; padding: 4px 0;
+    color: var(--sub); font-size: 13px; text-decoration: underline;
+    cursor: pointer;
+  }
+
+  /* タイトル */
+  #title { justify-content: center; text-align: center; }
+  #title h1 { font-size: 40px; letter-spacing: .08em; margin: 0; line-height: 1.2; }
+  #title .en { font-size: 14px; letter-spacing: .4em; color: var(--sub); margin: 8px 0 32px; }
+  .rules {
+    text-align: left; font-size: 14px; margin: 0 0 32px;
+    padding: 16px 18px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  }
+  .rules ul { margin: 0; padding-left: 1.2em; }
+  .rules li + li { margin-top: 4px; }
+  #title .foot { margin-top: 20px; }
+
+  /* 出題 */
+  .status {
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-size: 13px; color: var(--sub);
+    border-bottom: 1px solid var(--line); padding-bottom: 8px;
+  }
+  .status b { color: var(--fg); font-size: 18px; }
+  .level { font-weight: 700; letter-spacing: .12em; color: var(--fg); }
+  .question { text-align: center; font-size: 22px; font-weight: 700; margin: 18px 0 14px; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--gap);
+    width: 100%;
+  }
+  /* カラーパネル：グラデーション・影なし。ホバー/タップでも色は変えない */
+  .panel {
+    position: relative;
+    aspect-ratio: 1 / 1;
+    width: 100%;
+    padding: 0;
+    margin: 0;
+    border: 1px solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
+    background-image: none;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-appearance: none;
+    appearance: none;
+    outline: none;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  .panel:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .grid.answered .panel { cursor: default; }
+  .panel .name {
+    display: none;
+    padding: 0 4px;
+    text-align: center;
+    font-size: clamp(10px, 3.2vw, 14px);
+    font-weight: 700;
+    line-height: 1.3;
+    word-break: break-all;
+  }
+  .panel .name small { display: block; font-weight: 400; font-size: .78em; opacity: .85; margin-top: 2px; }
+  .grid.answered .panel .name { display: block; }
+  .panel.correct { border: 4px solid var(--fg); }
+  .panel .mark {
+    position: absolute; top: 4px; left: 6px;
+    font-size: clamp(16px, 5vw, 22px); font-weight: 700; line-height: 1;
+  }
+
+  .result { text-align: center; margin-top: 18px; min-height: 40px; }
+  .result .verdict { font-size: 22px; font-weight: 700; margin: 0 0 4px; }
+  .result .big { font-size: 30px; font-weight: 700; letter-spacing: .1em; margin: 6px 0 2px; }
+  .result .note { font-size: 14px; color: var(--sub); margin: 0 0 14px; }
+  .actions { margin-top: 8px; }
+  .game-foot { text-align: center; margin-top: auto; padding-top: 20px; }
+
+  /* 出典ダイアログ */
+  dialog {
+    width: min(560px, calc(100vw - 24px));
+    max-height: calc(100dvh - 40px);
+    padding: 0; border: 1px solid var(--line); border-radius: 6px;
+    color: var(--fg); background: #fff;
+  }
+  dialog::backdrop { background: rgba(0,0,0,.35); }
+  .dlg-head {
+    position: sticky; top: 0; background: #fff;
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 16px; border-bottom: 1px solid var(--line);
+  }
+  .dlg-head h2 { font-size: 16px; margin: 0; }
+  .dlg-body { padding: 12px 16px 20px; font-size: 13px; }
+  .dlg-body h3 { font-size: 14px; margin: 16px 0 6px; }
+  .src-table { width: 100%; border-collapse: collapse; }
+  .src-table td { padding: 5px 4px; border-bottom: 1px solid #eee; vertical-align: middle; }
+  .src-table .sw { width: 22px; }
+  .src-table .sw span { display: block; width: 20px; height: 20px; border: 1px solid var(--line); }
+  .src-table .hex { font-family: ui-monospace, Menlo, Consolas, monospace; white-space: nowrap; }
+  .src-table a { color: var(--sub); }
+  .src-list { padding-left: 1.2em; margin: 4px 0; }
+  .src-list a { word-break: break-all; color: var(--fg); }
+  .src-list code { font-size: 11px; word-break: break-all; }
+  .license {
+    white-space: pre-wrap; word-break: break-word;
+    font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; line-height: 1.5;
+    background: #f7f7f7; border: 1px solid #eee; padding: 10px; margin: 0;
+    max-height: 220px; overflow: auto;
+  }
+</style>
+</head>
+<body>
+<main id="app">
+
+  <!-- タイトル画面 -->
+  <section id="title" class="screen active" aria-labelledby="title-h">
+    <h1 id="title-h">ベージュダウト</h1>
+    <p class="en">BEIGE DOUBT</p>
+    <div class="rules">
+      <ul>
+        <li>9色の中から、色名に「ベージュ」が入っている色を1つ選んでください。</li>
+        <li>見た目がベージュっぽくても、名前に「ベージュ」がなければハズレです。</li>
+        <li>1問でも間違えたら終了。10問連続正解でクリア。</li>
+        <li>制限時間はありません。問題が進むほど色が似てきます。</li>
+      </ul>
+    </div>
+    <button class="btn" id="btn-start" type="button">ゲームスタート</button>
+    <div class="foot"><button class="link" type="button" data-open-sources>色データの出典</button></div>
+  </section>
+
+  <!-- 出題・回答後画面 -->
+  <section id="game" class="screen" aria-label="出題">
+    <div class="status">
+      <span>問題 <b id="q-no">1</b> / 10</span>
+      <span>連続正解 <b id="streak">0</b></span>
+      <span class="level" id="level">EASY</span>
+    </div>
+    <p class="question">ベージュはどれ？</p>
+    <div class="grid" id="grid" role="group" aria-label="カラーパネル"></div>
+    <div class="result" id="result" aria-live="polite"></div>
+    <div class="game-foot"><button class="link" type="button" data-open-sources>色データの出典</button></div>
+  </section>
+
+</main>
+
+<!-- 出典ダイアログ -->
+<dialog id="sources" aria-labelledby="src-h">
+  <div class="dlg-head">
+    <h2 id="src-h">色データの出典</h2>
+    <button class="link" type="button" id="btn-close-sources">閉じる</button>
+  </div>
+  <div class="dlg-body" id="sources-body"></div>
+</dialog>
+
+<script>
+"use strict";
+
+/* =========================================================
+ * 色データ
+ *
+ * 【ライセンスの区別】
+ *  - このファイルのうち、下記 COLORS 配列の「英語の色名とHEXカラーコード」は
+ *    meodai/color-names（MIT License）に由来する色データです。
+ *  - ゲーム本体（HTML・CSS・JavaScriptのコード、画面デザイン、ゲームルール）は
+ *    色データとは別の著作物であり、上記MITライセンスの対象ではありません。
+ *
+ * 【色データの出典】
+ *  - リポジトリ : https://github.com/meodai/color-names
+ *  - ファイル   : src/colornames.csv
+ *  - コミット   : f889f531210c04a62d2bc5394315ab203ee960c2（2026-11-19）
+ *  - 英語の色名（en）とHEX値（hex）は元データのまま保持しています。
+ *  - 日本語の色名（ja）は、本ゲームの制作者が英語名を日本語（カタカナまたは一般的な日本語）に翻訳したものです。
+ *  - 元データには1色ごとの出典（元資料）が記録されていないため、
+ *    個々の色名がどの資料に由来するかは特定できません。
+ *  - 塗料メーカーの商品色名・ブランド名・ゲーム作品等に由来すると判明した色、
+ *    およびゲームにそぐわない色名は除外しています（詳細は COLORS.md）。
+ *
+ * 【色データのライセンス全文】（LICENSES/color-names-LICENSE.txt と同一）
+
+ * MIT License
+ *
+ * Copyright (c) 2017 David Aerne
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ * ========================================================= */
+const SOURCE = {
+  name: "meodai/color-names",
+  url: "https://github.com/meodai/color-names",
+  commit: "f889f531210c04a62d2bc5394315ab203ee960c2",
+  commitUrl: "https://github.com/meodai/color-names/tree/f889f531210c04a62d2bc5394315ab203ee960c2",
+  file: "src/colornames.csv",
+  license: "MIT License",
+  copyright: "Copyright (c) 2017 David Aerne",
+  licenseText: "MIT License\n\nCopyright (c) 2017 David Aerne\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE."
+};
+
+// ja: 日本語の色名（翻訳）/ en: 元の英語名 / hex: 元のHEX値
+// 正解/不正解は ja に「ベージュ」を含むかで自動判定する。
+const COLORS = [
+  // ---- 正解候補（英語名に Beige を含む色）----
+  { ja: "アクアレルベージュ", en: "Aquarelle Beige", hex: "#E8E0D5" },
+  { ja: "バンブーベージュ", en: "Bamboo Beige", hex: "#C1ABA0" },
+  { ja: "バルバドスベージュ", en: "Barbados Beige", hex: "#B8A983" },
+  { ja: "バスケットウィーブベージュ", en: "Basketweave Beige", hex: "#CAAD92" },
+  { ja: "ベージュ", en: "Beige", hex: "#E6DAA6" },
+  { ja: "ベージュチョーク", en: "Beige Chalk", hex: "#D6C5B4" },
+  { ja: "ベージュリネン", en: "Beige Linen", hex: "#E2DAC6" },
+  { ja: "ベージュロイヤル", en: "Beige Royal", hex: "#CFC8B8" },
+  { ja: "バーチベージュ", en: "Birch Beige", hex: "#D9C3A1" },
+  { ja: "ビスケットベージュ", en: "Biscuit Beige", hex: "#E6BFA6" },
+  { ja: "ブリーチドベージュ", en: "Bleached Beige", hex: "#DFDDD0" },
+  { ja: "ブラッシュベージュ", en: "Blush Beige", hex: "#EDD5C7" },
+  { ja: "ブティックベージュ", en: "Boutique Beige", hex: "#E1CEAD" },
+  { ja: "ブリストルベージュ", en: "Bristol Beige", hex: "#93836F" },
+  { ja: "カモフラージュベージュ", en: "Camo Beige", hex: "#8C8475" },
+  { ja: "キャンドルライトベージュ", en: "Candlelit Beige", hex: "#F1EDE0" },
+  { ja: "シャンパンベージュ", en: "Champagne Beige", hex: "#D4C49E" },
+  { ja: "コーンミールベージュ", en: "Cornmeal Beige", hex: "#EBD5C5" },
+  { ja: "デスバレーベージュ", en: "Death Valley Beige", hex: "#DDBB88" },
+  { ja: "デューンベージュ", en: "Dune Beige", hex: "#C3A491" },
+  { ja: "アーシーベージュ", en: "Earthy Beige", hex: "#B7A996" },
+  { ja: "エルフベージュ", en: "Elven Beige", hex: "#F7CF8A" },
+  { ja: "フラットベージュ", en: "Flat Beige", hex: "#F7D48F" },
+  { ja: "フラックスベージュ", en: "Flax Beige", hex: "#D4C3B3" },
+  { ja: "ガーリックベージュ", en: "Garlic Beige", hex: "#B0AAA1" },
+  { ja: "ギルデッドベージュ", en: "Gilded Beige", hex: "#B39F8D" },
+  { ja: "ニョッキベージュ", en: "Gnocchi Beige", hex: "#FFEEBB" },
+  { ja: "ゴビベージュ", en: "Gobi Beige", hex: "#EBDACE" },
+  { ja: "グレイッシュベージュ", en: "Greyish Beige", hex: "#A8A495" },
+  { ja: "ガンメタルベージュ", en: "Gunmetal Beige", hex: "#908982" },
+  { ja: "ハニーサックルベージュ", en: "Honeysuckle Beige", hex: "#EACA90" },
+  { ja: "ライトベージュ", en: "Light Beige", hex: "#E5DECA" },
+  { ja: "ライトシャモアベージュ", en: "Light Chamois Beige", hex: "#D1C6BE" },
+  { ja: "ライトローズベージュ", en: "Light Rose Beige", hex: "#F9EBE4" },
+  { ja: "マカダミアベージュ", en: "Macadamia Beige", hex: "#F7DFBA" },
+  { ja: "マドリードベージュ", en: "Madrid Beige", hex: "#ECBF9F" },
+  { ja: "メープルベージュ", en: "Maple Beige", hex: "#FAD0A1" },
+  { ja: "ミネラルベージュ", en: "Mineral Beige", hex: "#D8C49F" },
+  { ja: "マスタードシードベージュ", en: "Mustard Seed Beige", hex: "#C5A574" },
+  { ja: "梨ベージュ", en: "Nashi Pear Beige", hex: "#EDD4B1" },
+  { ja: "ナチュラルライスベージュ", en: "Natural Rice Beige", hex: "#DCC39F" },
+  { ja: "ペールベージュ", en: "Pale Beige", hex: "#CCC7B1" },
+  { ja: "プリマスベージュ", en: "Plymouth Beige", hex: "#DDD3C2" },
+  { ja: "ポピュラーベージュ", en: "Popular Beige", hex: "#D4CCC3" },
+  { ja: "ピュアベージュ", en: "Pure Beige", hex: "#E9D0C4" },
+  { ja: "ローズベージュ", en: "Rose Beige", hex: "#E3CBC4" },
+  { ja: "サンダルウッドベージュ", en: "Sandalwood Beige", hex: "#F2D1B1" },
+  { ja: "セイボリーベージュ", en: "Savoury Beige", hex: "#F9DAA5" },
+  { ja: "シーズナルベージュ", en: "Seasonal Beige", hex: "#E6B99F" },
+  { ja: "シャイベージュ", en: "Shy Beige", hex: "#E2DED6" },
+  { ja: "シルバーシスルベージュ", en: "Silver Thistle Beige", hex: "#E7D5C5" },
+  { ja: "サマーベージュ", en: "Summer Beige", hex: "#DBC2B9" },
+  { ja: "サンセットベージュ", en: "Sunset Beige", hex: "#D0A584" },
+  { ja: "スイートベージュ", en: "Sweet Beige", hex: "#C6947C" },
+  { ja: "トーストベージュ", en: "Toasted Beige", hex: "#DAB7A8" },
+  { ja: "トワイライトベージュ", en: "Twilight Beige", hex: "#C8BFB5" },
+  { ja: "ベルベットベージュ", en: "Velvet Beige", hex: "#D0C5B1" },
+  { ja: "ウィーンベージュ", en: "Vienna Beige", hex: "#D2A88F" },
+  { ja: "イエローベージュ", en: "Yellow Beige", hex: "#E3C08D" },
+  { ja: "ヨークベージュ", en: "York Beige", hex: "#AA987F" },
+  // ---- 不正解候補（「ベスト」の印付きの色から選定）----
+  { ja: "プラチナブロンド", en: "Platinum Blonde", hex: "#F0E8D7" },
+  { ja: "恐竜の卵", en: "Dinosaur Egg", hex: "#CABAA9" },
+  { ja: "ネクター", en: "Nectar", hex: "#ECDACD" },
+  { ja: "フジッリ", en: "Fusilli", hex: "#F1E8D6" },
+  { ja: "エッグシェル", en: "Eggshell", hex: "#F0EAD6" },
+  { ja: "泡立てミルク", en: "Frothy Milk", hex: "#FAEDE6" },
+  { ja: "チークウッド", en: "Teakwood", hex: "#8D7E6D" },
+  { ja: "ブランカセ", en: "Blanc Cassé", hex: "#F1EEE2" },
+  { ja: "ココモルト", en: "Coco Malt", hex: "#E4DCC9" },
+  { ja: "パール", en: "Pearl", hex: "#EAE0C8" },
+  { ja: "アティックリネン", en: "Attic Linen", hex: "#CCBCA9" },
+  { ja: "ウォームホワイト", en: "Warm White", hex: "#EFEBD8" },
+  { ja: "ペストリー", en: "Pastry", hex: "#F8DEB8" },
+  { ja: "砂の城", en: "Sandcastle", hex: "#E5D7C4" },
+  { ja: "カフェラテ", en: "Cafe Latte", hex: "#D6C6B4" },
+  { ja: "オートミール", en: "Oatmeal", hex: "#C9C1B1" },
+  { ja: "ハナミズキ", en: "Dogwood", hex: "#FAEAE2" },
+  { ja: "麦の束", en: "Wheat Sheaf", hex: "#DFD4C4" },
+  { ja: "カシミア", en: "Cashmere", hex: "#D1B399" },
+  { ja: "テンダートープ", en: "Tender Taupe", hex: "#C4B198" },
+  { ja: "サンライト", en: "Sunlight", hex: "#EBCD95" },
+  { ja: "パイナップルソルベ", en: "Pineapple Sorbet", hex: "#F7F4DA" },
+  { ja: "ガーリッククローブ", en: "Garlic Clove", hex: "#E2D7C1" },
+  { ja: "クレープ", en: "Crepe", hex: "#D4BC94" },
+  { ja: "ヘビークリーム", en: "Heavy Cream", hex: "#E8DDC6" },
+  { ja: "コクーン", en: "Cocoon", hex: "#DEDBCC" },
+  { ja: "開いた本", en: "Open Book", hex: "#F5F1E5" },
+  { ja: "フォーチュンクッキー", en: "Fortune Cookie", hex: "#E0C5A1" },
+  { ja: "ベシャメル", en: "Béchamel", hex: "#F4EEE0" },
+  { ja: "ボーン", en: "Bone", hex: "#E0D7C6" },
+  { ja: "バターミルク", en: "Buttermilk", hex: "#FFFEE4" },
+  { ja: "ゴールドラッシュ", en: "Gold Rush", hex: "#C4A777" },
+  { ja: "アーモンドブリトル", en: "Almond Brittle", hex: "#E5D3B9" },
+  { ja: "ピスタチオシェル", en: "Pistachio Shell", hex: "#CFC5AF" },
+  { ja: "グラノーラ", en: "Granola", hex: "#F5CE9F" },
+  { ja: "タピオカ", en: "Tapioca", hex: "#DAC9B9" },
+  { ja: "霧の日", en: "Foggy Day", hex: "#E7E3DB" },
+  { ja: "化石", en: "Fossil Stone", hex: "#E3DDCC" },
+  { ja: "マスカルポーネ", en: "Mascarpone", hex: "#ECE6D4" },
+  { ja: "ココナッツマカロン", en: "Coconut Macaroon", hex: "#DACAC0" },
+  { ja: "砂丘", en: "Dune", hex: "#D5C0A1" },
+  { ja: "ミュスカブラン", en: "Muscat Blanc", hex: "#EBE2CF" },
+  { ja: "メダリオン", en: "Medallion", hex: "#C3A679" },
+  { ja: "夕映え", en: "Evening Glow", hex: "#FDD792" },
+  { ja: "ウォームニュートラル", en: "Warm Neutral", hex: "#C1B19D" },
+  { ja: "ヒッコリー", en: "Hickory", hex: "#B7A28E" },
+  { ja: "スフレ", en: "Soufflé", hex: "#EDD1A8" },
+  { ja: "白トリュフ", en: "White Truffle", hex: "#EFDBCD" },
+  { ja: "ブリトー", en: "Burrito", hex: "#EED7C1" },
+  { ja: "羽根", en: "Feather", hex: "#DAD9CE" },
+  { ja: "豆乳", en: "Soy Milk", hex: "#D5D2C7" },
+  { ja: "障子", en: "Shōji", hex: "#DED5C7" },
+  { ja: "ホワイトルシアン", en: "White Russian", hex: "#F0E0DC" },
+  { ja: "畳", en: "Tatami", hex: "#DECCAF" },
+  { ja: "ヒントオブピンク", en: "Hint of Pink", hex: "#F1E4E1" },
+  { ja: "シラカバ", en: "Silver Birch", hex: "#D2CFC4" },
+  { ja: "白砂", en: "White Sand", hex: "#F5EBD8" },
+  { ja: "バナナスプリット", en: "Banana Split", hex: "#F7EEC8" },
+  { ja: "デザートデューン", en: "Desert Dune", hex: "#B5AB9C" },
+  { ja: "砂嵐", en: "Dust Storm", hex: "#E7D3B7" },
+  { ja: "ウェディングドレス", en: "Wedding Dress", hex: "#FEFEE7" },
+  { ja: "マシュマロ", en: "Marshmallow", hex: "#F0EEE4" },
+  { ja: "パン粉", en: "Bread Crumb", hex: "#E4D4BE" },
+  { ja: "アプリコットシャーベット", en: "Apricot Sherbet", hex: "#FBCD9F" },
+  { ja: "プロムナード", en: "Promenade", hex: "#F8F6DF" },
+  { ja: "カリフラワー", en: "Cauliflower", hex: "#EBE5D0" },
+  { ja: "スパークリングシャンパン", en: "Sparkling Champagne", hex: "#EFCF98" },
+  { ja: "サウナの湯気", en: "Sauna Steam", hex: "#EDEBE1" },
+  { ja: "ムーンライト", en: "Moonlight", hex: "#F6EED5" },
+  { ja: "マカロン", en: "Macaroon", hex: "#B38B71" },
+  { ja: "新雪", en: "Fresh Snow", hex: "#F6EFE1" },
+  { ja: "カメオ", en: "Cameo", hex: "#F2DEBC" },
+  { ja: "マーブルホワイト", en: "Marble White", hex: "#F2F0E6" },
+  { ja: "マヨネーズ", en: "Mayonnaise", hex: "#F6EED1" },
+  { ja: "フェネック", en: "Fennec Fox", hex: "#DAD7C8" },
+  { ja: "お香", en: "Incense", hex: "#AF9A7E" },
+  { ja: "画家のキャンバス", en: "Painter’s Canvas", hex: "#F9F2DE" },
+  { ja: "コーンシルク", en: "Cornsilk", hex: "#FFF8DC" },
+  { ja: "メリノ", en: "Merino", hex: "#E1DBD0" },
+  { ja: "ナイロン", en: "Nylon", hex: "#E9E3CB" },
+  { ja: "子羊", en: "Little Lamb", hex: "#EAE6D7" },
+  { ja: "シャンパン", en: "Champagne", hex: "#E9D2AC" },
+  { ja: "タコス", en: "Taco", hex: "#F3C7B3" },
+  { ja: "ジンフィズ", en: "Gin Fizz", hex: "#F8EACA" },
+  { ja: "バタートースト", en: "Toast and Butter", hex: "#D2AD84" },
+  { ja: "フラッペ", en: "Frappé", hex: "#CEAE99" },
+  { ja: "タマネギの皮", en: "Onion Skin", hex: "#EEEDDF" },
+  { ja: "オイスター", en: "Oyster", hex: "#E3D3BF" },
+  { ja: "オートミールクッキー", en: "Oatmeal Cookie", hex: "#EADAC6" },
+  { ja: "ペーパーホワイト", en: "Paper White", hex: "#F6EFDF" },
+  { ja: "ダイヤモンド", en: "Diamond", hex: "#FAF7E2" },
+  { ja: "ミルクとクッキー", en: "Milk and Cookies", hex: "#E9E1DF" },
+  { ja: "フリカッセ", en: "Fricassée", hex: "#FFE6C2" },
+  { ja: "蓮の花", en: "Lotus Flower", hex: "#F4F0DA" },
+  { ja: "ココナッツミルク", en: "Coconut Milk", hex: "#EEEBE2" },
+  { ja: "バーチホワイト", en: "Birch White", hex: "#F6EEDF" },
+  { ja: "スターダスト", en: "Star Dust", hex: "#F9F3DD" },
+  { ja: "ビスク", en: "Bisque", hex: "#FFE4C4" },
+  { ja: "バタークリーム", en: "Buttercream", hex: "#EFE0CD" },
+  { ja: "ラムウール", en: "Lamb’s Wool", hex: "#FFFFE3" },
+  { ja: "ホワイトチョコレート", en: "White Chocolate", hex: "#F0E3C7" },
+  { ja: "鳩", en: "Dove", hex: "#B3ADA7" },
+  { ja: "北極星", en: "Northern Star", hex: "#FFFFEA" },
+  { ja: "シルキーホワイト", en: "Silky White", hex: "#EFEBE2" },
+  { ja: "キャラメルムース", en: "Caramel Mousse", hex: "#E5CAA4" },
+  { ja: "カンノーリクリーム", en: "Cannoli Cream", hex: "#EDECDB" },
+  { ja: "ウェザードウッド", en: "Weathered Wood", hex: "#B19C86" },
+  { ja: "古文書", en: "Ancient Scroll", hex: "#F0E4D1" },
+  { ja: "バニラシュガー", en: "Vanilla Sugar", hex: "#F1E8DC" },
+  { ja: "豆腐", en: "Tofu", hex: "#E6E5D6" },
+  { ja: "月光", en: "Moonbeam", hex: "#C2B8AE" },
+  { ja: "ホイップクリーム", en: "Whipped Cream", hex: "#F2F0E7" },
+  { ja: "パティスリー", en: "Patisserie", hex: "#EDDBC8" },
+  { ja: "グレーマーブル", en: "Grey Marble", hex: "#B9B4B1" },
+  { ja: "アールグレイ", en: "Earl Grey", hex: "#A6978A" },
+  { ja: "ピンクパフェ", en: "Pink Parfait", hex: "#FADDD5" },
+  { ja: "ミモザ", en: "Mimosa", hex: "#F5E9D5" },
+  { ja: "ビスケット", en: "Biscuit", hex: "#FEEDCA" },
+  { ja: "セモリナ", en: "Semolina", hex: "#C7AB8B" },
+  { ja: "ポーチドエッグ", en: "Poached Egg", hex: "#F5D893" },
+  { ja: "モルト", en: "Malt", hex: "#DDCFBC" },
+  { ja: "ホースラディッシュ", en: "Horseradish", hex: "#E6DFC4" },
+  { ja: "マッシュルーム", en: "Mushroom", hex: "#BDACA3" },
+  { ja: "マカダミア", en: "Macadamia", hex: "#E1CCAF" },
+  { ja: "キャンドルの灯", en: "Candle Glow", hex: "#FFE8C3" },
+  { ja: "自然光", en: "Natural Light", hex: "#F1EBC8" },
+  { ja: "ミツバチ", en: "Honey Bee", hex: "#FCDFA4" },
+  { ja: "グリュイエールチーズ", en: "Gruyère Cheese", hex: "#F5DEB3" },
+  { ja: "ホッキョクグマ", en: "Polar Bear", hex: "#EAE9E0" },
+  { ja: "ヌガー", en: "Nougat", hex: "#AE8A78" },
+  { ja: "オークウッド", en: "Oakwood", hex: "#BDA58B" },
+  { ja: "プラチナ", en: "Platinum", hex: "#E5E4E2" },
+  { ja: "ソンブレロ", en: "Sombrero", hex: "#B39C8C" },
+  { ja: "ダブルクリーム", en: "Double Cream", hex: "#F2D9A3" },
+  { ja: "ナチュラルウール", en: "Natural Wool", hex: "#FFF6D7" },
+  { ja: "カレーソース", en: "Curry Sauce", hex: "#BE9E6F" },
+  { ja: "フレンチバニラ", en: "French Vanilla", hex: "#EFE1A7" },
+  { ja: "モカアイス", en: "Mocha Ice", hex: "#DFD2CA" },
+  { ja: "アーモンド", en: "Almond", hex: "#EDDCC8" },
+  { ja: "フムス", en: "Hummus", hex: "#EECC99" },
+  { ja: "キャラメルピーカン", en: "Caramelised Pecan", hex: "#A17B4D" },
+  { ja: "ブロンド", en: "Blond", hex: "#FAF0BE" },
+  { ja: "パステルグレー", en: "Pastel Grey", hex: "#CFCFC4" },
+  { ja: "ポニー", en: "Pony", hex: "#C6AA81" },
+  { ja: "チャイラテ", en: "Chai Latte", hex: "#F9CBA0" },
+  { ja: "クロワッサン", en: "Croissant", hex: "#C4AB86" },
+  { ja: "積雲", en: "Cumulus", hex: "#F3F3E6" },
+  { ja: "富士山頂", en: "Fuji Peak", hex: "#F6EEE2" },
+  { ja: "散った花びら", en: "Fallen Petals", hex: "#F2E0DA" },
+  { ja: "クチナシ", en: "Gardenia", hex: "#F1E8DF" },
+  { ja: "ピニャコラーダ", en: "Pina Colada", hex: "#F4DEB3" },
+  { ja: "そば", en: "Soba", hex: "#D1B49F" },
+  { ja: "マグノリア", en: "Magnolia", hex: "#FFF9E4" },
+  { ja: "磁器", en: "Porcelain", hex: "#DDDCDB" },
+  { ja: "牛乳", en: "Cow’s Milk", hex: "#F1EDE5" },
+  { ja: "綿畑", en: "Cotton Field", hex: "#F2F0E8" },
+  { ja: "きび砂糖", en: "Cane Sugar", hex: "#E3B982" },
+  { ja: "マッシュルームリゾット", en: "Mushroom Risotto", hex: "#DBD0CA" },
+  { ja: "プロセッコ", en: "Prosecco", hex: "#FAD6A5" },
+  { ja: "ベルギーワッフル", en: "Belgian Waffle", hex: "#F3DFB6" },
+  { ja: "サブレ", en: "Sablé", hex: "#F6D8BE" },
+  { ja: "メレンゲ", en: "Meringue", hex: "#F3E4B3" },
+  { ja: "トープ", en: "Taupe", hex: "#B9A281" },
+  { ja: "バニラケーキ", en: "Vanilla Cake", hex: "#FCF0CA" },
+  { ja: "流砂", en: "Quicksand", hex: "#AC9884" },
+  { ja: "パスタ", en: "Pasta", hex: "#F7DFAF" },
+  { ja: "チャイナシルク", en: "China Silk", hex: "#E3D1CC" },
+  { ja: "ローズウォーター", en: "Rosewater", hex: "#F6DBD8" },
+  { ja: "フラン", en: "Flan", hex: "#F6E3B4" },
+  { ja: "クロテッドクリーム", en: "Clotted Cream", hex: "#F3EFCD" },
+  { ja: "満月", en: "Full Moon", hex: "#F4F3E0" },
+  { ja: "バターマフィン", en: "Butter Muffin", hex: "#F6DFB2" },
+  { ja: "ピーチパフ", en: "Peach Puff", hex: "#FFDAB9" },
+  { ja: "イラクサ", en: "Nettle", hex: "#BBAC7D" },
+  { ja: "ゴマ", en: "Sesame", hex: "#BAA38B" },
+  { ja: "塩", en: "Salt", hex: "#EFEDE6" },
+  { ja: "カーキ", en: "Khaki", hex: "#C3B091" },
+  { ja: "シーシェル", en: "Seashell", hex: "#FFF5EE" },
+  { ja: "ピタパン", en: "Pita", hex: "#F5E7D2" },
+  { ja: "流木", en: "Driftwood", hex: "#A67A45" },
+  { ja: "プロシュート", en: "Prosciutto", hex: "#E0B4A4" },
+  { ja: "湯気", en: "Steam", hex: "#DDDDDD" },
+  { ja: "ジャスミン", en: "Jasmine", hex: "#FFF4BB" },
+  { ja: "クローム", en: "Chrome", hex: "#E1DFE1" },
+  { ja: "バレエ", en: "Ballet", hex: "#F7D5D4" },
+  { ja: "トルティーヤ", en: "Tortilla", hex: "#EFDBA7" },
+  { ja: "モカ", en: "Mocha", hex: "#9D7651" },
+  { ja: "バニラ", en: "Vanilla", hex: "#F3E5AB" },
+  { ja: "ハニーゴールド", en: "Honey Gold", hex: "#E1B67C" },
+  { ja: "トラ", en: "Tiger", hex: "#BE9C67" },
+  { ja: "カフェクレーム", en: "Café Crème", hex: "#C79685" },
+  { ja: "チーズケーキ", en: "Cheesecake", hex: "#FFFCDA" },
+  { ja: "ショートブレッド", en: "Shortbread", hex: "#F5E6D3" },
+  { ja: "カシューナッツ", en: "Cashew Nut", hex: "#EDCCB3" },
+  { ja: "フォーン", en: "Fawn", hex: "#CFAF7B" },
+  { ja: "リネン", en: "Linen", hex: "#FAF0E6" },
+  { ja: "ブランデー", en: "Brandy", hex: "#DCB68A" },
+  { ja: "パイ生地", en: "Pie Crust", hex: "#F1D99F" },
+  { ja: "ネグローニ", en: "Negroni", hex: "#EEC7A2" },
+  { ja: "コズミックラテ", en: "Cosmic Latte", hex: "#FFF8E7" },
+  { ja: "シュガークッキー", en: "Sugar Cookie", hex: "#F2E2A4" },
+  { ja: "ガゼル", en: "Gazelle", hex: "#947E68" },
+  { ja: "カフェオレ", en: "Café au Lait", hex: "#A57C5B" },
+  { ja: "ビネグレット", en: "Vinaigrette", hex: "#EFDAAE" },
+  { ja: "ベリーニ", en: "Bellini", hex: "#F4C9B1" },
+  { ja: "フォンダン", en: "Fondant", hex: "#F4E2CF" },
+  { ja: "ジンジャーエール", en: "Ginger Ale", hex: "#C9A86A" },
+  { ja: "霧", en: "Fog", hex: "#D6D7D2" },
+  { ja: "グレーストーン", en: "Greystone", hex: "#B7B9B5" },
+  { ja: "ザワークラウト", en: "Sauerkraut", hex: "#EEE0B9" },
+  { ja: "トスターダ", en: "Tostada", hex: "#E3C19C" },
+  { ja: "蜜蝋", en: "Beeswax", hex: "#E9D7AB" },
+  { ja: "モカシン", en: "Moccasin", hex: "#FBEBD6" },
+  { ja: "パルメザン", en: "Parmesan", hex: "#FFFFDD" },
+  { ja: "石膏", en: "Plaster", hex: "#EAEAEA" },
+  { ja: "ラクサ", en: "Laksa", hex: "#E6BF95" },
+  { ja: "ポルチーニ", en: "Porcini", hex: "#D9AE86" },
+  { ja: "エスカルゴ", en: "Escargot", hex: "#FFF1D8" },
+  { ja: "クスクス", en: "Couscous", hex: "#FFE29B" },
+  { ja: "灰", en: "Ash", hex: "#BEBAA7" },
+  { ja: "アンティーク", en: "Antique", hex: "#8B846D" },
+  { ja: "ブラウンシュガー", en: "Brown Sugar", hex: "#AB764E" },
+  { ja: "マティーニ", en: "Martini", hex: "#B7A8A3" },
+  { ja: "スイレン", en: "Water Lily", hex: "#DDE3D5" },
+  { ja: "ロイヤルミルクティー", en: "Royal Milk Tea", hex: "#F7CFB4" },
+  { ja: "アイボリー", en: "Ivory", hex: "#FFFFF0" },
+  { ja: "フレンチオーク", en: "French Oak", hex: "#BB9E7C" },
+  { ja: "パールホワイト", en: "Pearl White", hex: "#F3F2ED" },
+  { ja: "ライオン", en: "Lion", hex: "#C19A62" },
+  { ja: "ウイスキー樽", en: "Whisky Barrel", hex: "#96745B" },
+  { ja: "シャレー", en: "Chalet", hex: "#C29867" },
+  { ja: "クレームブリュレ", en: "Crème Brûlée", hex: "#FFE39B" },
+  { ja: "小石", en: "Pebble", hex: "#9D9880" },
+  { ja: "クミン", en: "Cumin", hex: "#A58459" },
+  { ja: "シルバー", en: "Silver", hex: "#C0C0C0" },
+  { ja: "ミンク", en: "Mink", hex: "#8A7561" },
+  { ja: "雪の結晶", en: "Snowflake", hex: "#EFF0F0" },
+  { ja: "ミルク", en: "Milk", hex: "#FDFFF5" },
+  { ja: "スターリング", en: "Sterling", hex: "#D1D4D1" },
+  { ja: "オールドシルバー", en: "Old Silver", hex: "#848482" },
+  { ja: "月の石", en: "Moon Rock", hex: "#897D76" },
+  { ja: "亜鉛", en: "Zinc", hex: "#92898A" },
+  { ja: "レモンメレンゲ", en: "Lemon Meringue", hex: "#F6E199" },
+  { ja: "ホワイトスモーク", en: "White Smoke", hex: "#F5F5F5" },
+  { ja: "灯台", en: "Lighthouse", hex: "#F3F4F4" },
+  { ja: "エッグノッグ", en: "Eggnog", hex: "#FDEA9F" },
+  { ja: "スズ", en: "Tin", hex: "#919191" },
+  { ja: "シカ", en: "Deer", hex: "#BA8759" },
+  { ja: "雪", en: "Snow", hex: "#FFFAFA" },
+  { ja: "ニッケル", en: "Nickel", hex: "#929292" },
+  { ja: "アイスコーヒー", en: "Iced Coffee", hex: "#AA895D" },
+  { ja: "シュークリーム", en: "Cream Puff", hex: "#FFBB99" },
+  { ja: "ロージーブラウン", en: "Rosy Brown", hex: "#BC8F8F" },
+  { ja: "ピーカン", en: "Pecan", hex: "#A67253" },
+  { ja: "グレー", en: "Grey", hex: "#808080" },
+  { ja: "クリーム", en: "Cream", hex: "#FFFFC2" },
+  { ja: "チーク", en: "Teak", hex: "#AB8953" },
+  { ja: "オールドローズ", en: "Old Rose", hex: "#C08081" },
+  { ja: "ヘーゼルナッツ", en: "Hazelnut", hex: "#A8715A" },
+  { ja: "レザー", en: "Leather", hex: "#906A54" },
+  { ja: "カリブー", en: "Caribou", hex: "#816C5E" },
+  { ja: "花崗岩", en: "Granite", hex: "#746A5E" },
+  { ja: "ココア", en: "Cocoa", hex: "#875F42" },
+  { ja: "粘土", en: "Clay", hex: "#B66A50" },
+  { ja: "ローリエ", en: "Bay Leaf", hex: "#86793D" },
+  { ja: "どんぐり", en: "Acorn", hex: "#7F5E50" },
+  { ja: "グリーンオリーブ", en: "Green Olive", hex: "#8D8B55" },
+  { ja: "ケッパー", en: "Capers", hex: "#897A3E" },
+  { ja: "ダークウッド", en: "Dark Wood", hex: "#855E42" },
+  { ja: "ホットカカオ", en: "Hot Cacao", hex: "#A5694F" },
+  { ja: "アマレット", en: "Amaretto", hex: "#AB6F60" },
+  { ja: "火山岩", en: "Volcanic Rock", hex: "#6B6965" },
+  { ja: "火山灰", en: "Volcanic Ash", hex: "#6F7678" },
+  { ja: "ヘンプ", en: "Hemp", hex: "#987D73" },
+  { ja: "羊皮紙", en: "Parchment", hex: "#FEFCAF" },
+  { ja: "カルダモン", en: "Cardamom", hex: "#AAAA77" },
+  { ja: "緑茶", en: "Green Tea", hex: "#B5B68F" },
+  { ja: "木目", en: "Woodgrain", hex: "#996633" },
+  { ja: "ウイスキー", en: "Whiskey", hex: "#D29062" },
+  { ja: "ストロープワッフル", en: "Stroopwafel", hex: "#A86F48" },
+  { ja: "キジ", en: "Pheasant", hex: "#C17C54" },
+  { ja: "ハシバミ", en: "Hazel", hex: "#A36B4B" },
+  { ja: "パステルブラウン", en: "Pastel Brown", hex: "#836953" },
+  { ja: "柳の葉", en: "Willow Leaf", hex: "#A1A46D" },
+  { ja: "アルガンオイル", en: "Argan Oil", hex: "#9D6646" },
+  { ja: "モリーユ", en: "Morel", hex: "#73645C" },
+  { ja: "ブルスケッタ", en: "Bruschetta", hex: "#B2654E" },
+  { ja: "ヴィンテージカッパー", en: "Vintage Copper", hex: "#9D5F46" },
+  { ja: "マングローブ", en: "Mangrove", hex: "#757461" },
+  { ja: "サバンナグラス", en: "Savannah Grass", hex: "#BABC72" }
+];
+
+/* =========================================================
+ * 難易度設定
+ *  CIEDE2000 色差（ΔE00）で「正解色と不正解色がどれだけ似ているか」を決める。
+ *  band: 不正解8色をこの範囲の色差から選ぶ（足りない場合は範囲に最も近い色で補う）
+ *  MIN_DE: これ未満の色差は人の目でほぼ区別できないため、不正解色として使わない
+ *  FINAL_MAX_AVG: FINALの正解色は「最も近い8色の平均色差」がこの値以下のものから選ぶ
+ * ========================================================= */
+const TOTAL = 10;
+const LEVELS = [
+  { name: "EASY",   from: 1, to: 3,  band: [18, Infinity] },
+  { name: "NORMAL", from: 4, to: 6,  band: [10, 18] },
+  { name: "HARD",   from: 7, to: 9,  band: [5, 10] },
+  { name: "FINAL",  from: 10, to: 10, band: null } // 最も近い8色
+];
+const MIN_DE = 1.0;
+const FINAL_MAX_AVG = 3.5;
+const levelOf = n => LEVELS.find(l => n >= l.from && n <= l.to);
+
+/* ---------------- 色計算 ---------------- */
+function hexToRgb(hex) {
+  const h = hex.replace("#", "");
+  return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
+}
+function toLinear(c) { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+function rgbToLab([r, g, b]) {
+  r = toLinear(r); g = toLinear(g); b = toLinear(b);
+  const x = (r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047;
+  const y = (r * 0.2126 + g * 0.7152 + b * 0.0722);
+  const z = (r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883;
+  const f = t => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+  return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))];
+}
+// CIEDE2000（Sharma et al. 2005 の式）
+function deltaE2000([L1, a1, b1], [L2, a2, b2]) {
+  const rad = Math.PI / 180, deg = 180 / Math.PI;
+  const C1 = Math.hypot(a1, b1), C2 = Math.hypot(a2, b2), Cb = (C1 + C2) / 2;
+  const Cb7 = Math.pow(Cb, 7);
+  const G = 0.5 * (1 - Math.sqrt(Cb7 / (Cb7 + Math.pow(25, 7))));
+  const a1p = (1 + G) * a1, a2p = (1 + G) * a2;
+  const C1p = Math.hypot(a1p, b1), C2p = Math.hypot(a2p, b2);
+  const h1p = (Math.atan2(b1, a1p) * deg + 360) % 360;
+  const h2p = (Math.atan2(b2, a2p) * deg + 360) % 360;
+  const dLp = L2 - L1, dCp = C2p - C1p;
+  let dhp = 0;
+  if (C1p * C2p !== 0) {
+    dhp = h2p - h1p;
+    if (dhp > 180) dhp -= 360; else if (dhp < -180) dhp += 360;
+  }
+  const dHp = 2 * Math.sqrt(C1p * C2p) * Math.sin(dhp * rad / 2);
+  const Lbp = (L1 + L2) / 2, Cbp = (C1p + C2p) / 2;
+  let hbp;
+  if (C1p * C2p === 0) hbp = h1p + h2p;
+  else if (Math.abs(h1p - h2p) <= 180) hbp = (h1p + h2p) / 2;
+  else hbp = (h1p + h2p + (h1p + h2p < 360 ? 360 : -360)) / 2;
+  const T = 1 - 0.17 * Math.cos((hbp - 30) * rad) + 0.24 * Math.cos(2 * hbp * rad)
+          + 0.32 * Math.cos((3 * hbp + 6) * rad) - 0.20 * Math.cos((4 * hbp - 63) * rad);
+  const dTheta = 30 * Math.exp(-Math.pow((hbp - 275) / 25, 2));
+  const Cbp7 = Math.pow(Cbp, 7);
+  const Rc = 2 * Math.sqrt(Cbp7 / (Cbp7 + Math.pow(25, 7)));
+  const Sl = 1 + (0.015 * Math.pow(Lbp - 50, 2)) / Math.sqrt(20 + Math.pow(Lbp - 50, 2));
+  const Sc = 1 + 0.045 * Cbp, Sh = 1 + 0.015 * Cbp * T;
+  const Rt = -Math.sin(2 * dTheta * rad) * Rc;
+  return Math.sqrt(Math.pow(dLp / Sl, 2) + Math.pow(dCp / Sc, 2) + Math.pow(dHp / Sh, 2)
+                   + Rt * (dCp / Sc) * (dHp / Sh));
+}
+// 背景色に対して読みやすい文字色（WCAGコントラスト比が高い方）
+function textColorFor(hex) {
+  const [r, g, b] = hexToRgb(hex).map(toLinear);
+  const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const cBlack = (L + 0.05) / 0.05, cWhite = 1.05 / (L + 0.05);
+  return cBlack >= cWhite ? "#111111" : "#ffffff";
+}
+
+/* ---------------- データ準備 ---------------- */
+const ALL = COLORS.map((c, i) => ({
+  ...c, id: i, hex: c.hex.toUpperCase(),
+  isBeige: c.ja.includes("ベージュ"),
+  lab: rgbToLab(hexToRgb(c.hex))
+}));
+// 正解色と不正解色の両方に同じHEXがある場合は、その色を出題対象から除外する
+const CONFLICT_HEX = new Set(ALL.filter(c => c.isBeige).map(c => c.hex)
+  .filter(h => ALL.some(d => !d.isBeige && d.hex === h)));
+const PLAYABLE = ALL.filter(c => !CONFLICT_HEX.has(c.hex));
+const ANSWERS = PLAYABLE.filter(c => c.isBeige);
+const DECOYS = PLAYABLE.filter(c => !c.isBeige);
+// 正解色ごとに、不正解色を色差の近い順に並べておく（区別できないほど近い色は除く）
+const NEAR = new Map(ANSWERS.map(a => [a.id,
+  DECOYS.map(d => ({ c: d, de: deltaE2000(a.lab, d.lab) }))
+    .filter(x => x.de >= MIN_DE)
+    .sort((x, y) => x.de - y.de)
+]));
+
+/* ---------------- 出題生成 ---------------- */
+const rand = n => Math.floor(Math.random() * n);
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+function inBand(de, band) { return de >= band[0] && de < band[1]; }
+function bandGap(de, band) { return de < band[0] ? band[0] - de : de >= band[1] ? de - band[1] : 0; }
+
+// 同名・同HEXを避けながら不正解色を集める
+function pushUnique(out, list, need) {
+  for (const x of list) {
+    if (out.length >= need) break;
+    if (out.some(o => o.c.hex === x.c.hex || o.c.ja === x.c.ja)) continue;
+    out.push(x);
+  }
+}
+function countUnique(list) { const s = new Set(list.map(x => x.c.hex)); return s.size; }
+
+// その難易度に向いた正解色か
+function fits(answer, level) {
+  const near = NEAR.get(answer.id);
+  if (!level.band) { // FINAL：近い8色の平均色差が小さいもの
+    const top = [];
+    pushUnique(top, near, 8);
+    const avg = top.reduce((s, x) => s + x.de, 0) / top.length;
+    return top.length === 8 && avg <= FINAL_MAX_AVG;
+  }
+  return countUnique(near.filter(x => inBand(x.de, level.band))) >= 8;
+}
+
+// 判定結果は変わらないので、起動時に一度だけ計算してキャッシュする
+const FIT_CACHE = new Map(LEVELS.map(l => [l.name, new Set(ANSWERS.filter(a => fits(a, l)).map(a => a.id))]));
+const fitsCached = (a, level) => FIT_CACHE.get(level.name).has(a.id);
+
+// 1プレイ分の正解色を事前に割り当てる（できる限り重複なし）
+function planAnswers() {
+  const fits = fitsCached;
+  const slots = [];
+  for (let n = 1; n <= TOTAL; n++) slots.push({ n, level: levelOf(n) });
+  // 条件の厳しい問題から決める
+  const order = slots.slice().sort((a, b) =>
+    ANSWERS.filter(x => fits(x, a.level)).length - ANSWERS.filter(x => fits(x, b.level)).length);
+  const used = new Set(), result = {};
+  function solve(i) {
+    if (i === order.length) return true;
+    const s = order[i];
+    for (const c of shuffle(ANSWERS.filter(x => !used.has(x.id) && fits(x, s.level)))) {
+      used.add(c.id); result[s.n] = c;
+      if (solve(i + 1)) return true;
+      used.delete(c.id); delete result[s.n];
+    }
+    return false;
+  }
+  if (solve(0)) return result;
+  // 重複なしで組めない場合：難易度条件を優先し、使用回数の少ない色から選ぶ
+  const count = new Map();
+  for (const s of order) {
+    let cand = ANSWERS.filter(x => fits(x, s.level));
+    if (!cand.length) cand = ANSWERS;
+    const min = Math.min(...cand.map(x => count.get(x.id) || 0));
+    const pick = shuffle(cand.filter(x => (count.get(x.id) || 0) === min))[0];
+    count.set(pick.id, (count.get(pick.id) || 0) + 1);
+    result[s.n] = pick;
+  }
+  return result;
+}
+
+function makeQuestion(n, answer) {
+  const level = levelOf(n);
+  const near = NEAR.get(answer.id);
+  const picked = [];
+  if (!level.band) {
+    pushUnique(picked, near, 8);
+  } else {
+    pushUnique(picked, shuffle(near.filter(x => inBand(x.de, level.band))), 8);
+    // 範囲内で足りなければ、範囲に近い色から補う
+    pushUnique(picked, near.slice().sort((x, y) => bandGap(x.de, level.band) - bandGap(y.de, level.band)), 8);
+  }
+  const panels = shuffle([answer, ...picked.map(x => x.c)]);
+  return {
+    n, level: level.name, answer, panels,
+    meanDE: picked.reduce((s, x) => s + x.de, 0) / picked.length
+  };
+}
+
+/* ---------------- ゲーム進行 ---------------- */
+const state = { plan: null, n: 1, streak: 0, q: null, answered: false };
+const $ = id => document.getElementById(id);
+
+function show(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.toggle("active", s.id === id));
+  window.scrollTo(0, 0);
+}
+
+function startGame() {
+  state.plan = planAnswers();
+  state.n = 1;
+  state.streak = 0;
+  show("game");
+  nextQuestion();
+}
+
+function nextQuestion() {
+  state.q = makeQuestion(state.n, state.plan[state.n]);
+  state.answered = false;
+  $("q-no").textContent = state.n;
+  $("streak").textContent = state.streak;
+  $("level").textContent = state.q.level;
+  $("result").innerHTML = "";
+  const grid = $("grid");
+  grid.classList.remove("answered");
+  grid.innerHTML = "";
+  state.q.panels.forEach((c, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "panel";
+    b.style.backgroundColor = c.hex;
+    b.dataset.id = c.id;
+    b.setAttribute("aria-label", `パネル${i + 1}`);
+    const fg = textColorFor(c.hex);
+    b.innerHTML = `<span class="name" style="color:${fg}">${c.ja}<small>${c.hex}</small></span>`;
+    b.addEventListener("click", () => answer(c, b));
+    grid.appendChild(b);
+  });
+}
+
+function answer(color, btn) {
+  if (state.answered) return; // 回答後は再選択できない
+  state.answered = true;
+  const ok = color.isBeige;
+  const grid = $("grid");
+  grid.classList.add("answered");
+  grid.querySelectorAll(".panel").forEach(p => {
+    p.setAttribute("aria-disabled", "true");
+    p.tabIndex = -1;
+    const c = ALL[Number(p.dataset.id)];
+    p.setAttribute("aria-label", c.ja + (c.isBeige ? "（正解）" : ""));
+    if (c.isBeige) {
+      p.classList.add("correct");
+      p.insertAdjacentHTML("beforeend", `<span class="mark" aria-hidden="true" style="color:${textColorFor(c.hex)}">✓</span>`);
+    }
+  });
+  if (!ok) {
+    btn.insertAdjacentHTML("beforeend", `<span class="mark" aria-hidden="true" style="color:${textColorFor(color.hex)}">✕</span>`);
+  }
+
+  const r = $("result");
+  if (ok) {
+    state.streak++;
+    $("streak").textContent = state.streak;
+    if (state.n >= TOTAL) {
+      r.innerHTML = `
+        <p class="verdict">正解！</p>
+        <p class="big">GAME CLEAR</p>
+        <p class="note">10問連続正解！ ベージュを見抜きました。</p>
+        <div class="actions">
+          <button class="btn" type="button" id="btn-again">もう一度遊ぶ</button>
+          <button class="btn ghost" type="button" id="btn-title">タイトルに戻る</button>
+        </div>`;
+      $("btn-again").addEventListener("click", startGame);
+      $("btn-title").addEventListener("click", () => show("title"));
+    } else {
+      r.innerHTML = `
+        <p class="verdict">正解！</p>
+        <p class="note">正解は「${state.q.answer.ja}」でした。</p>
+        <div class="actions"><button class="btn" type="button" id="btn-next">次の問題へ</button></div>`;
+      $("btn-next").addEventListener("click", () => { state.n++; nextQuestion(); });
+    }
+  } else {
+    r.innerHTML = `
+      <p class="verdict">不正解…</p>
+      <p class="note">「${color.ja}」はベージュではありません。正解は「${state.q.answer.ja}」。</p>
+      <p class="big">GAME OVER</p>
+      <p class="note">連続正解 ${state.streak} / ${TOTAL}</p>
+      <div class="actions">
+        <button class="btn" type="button" id="btn-retry">もう一度挑戦</button>
+        <button class="btn ghost" type="button" id="btn-title">タイトルに戻る</button>
+      </div>`;
+    $("btn-retry").addEventListener("click", startGame);
+    $("btn-title").addEventListener("click", () => show("title"));
+  }
+  const first = r.querySelector(".btn");
+  if (first) first.focus({ preventScroll: true });
+  r.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+/* ---------------- 出典ダイアログ ---------------- */
+function esc(s) { return String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch])); }
+function buildSources() {
+  const row = c => `<tr>
+      <td class="sw"><span style="background:${c.hex}"></span></td>
+      <td>${esc(c.ja)}<br><small>原名：${esc(c.en)}</small></td>
+      <td class="hex">${c.hex}</td>
+    </tr>`;
+  const excluded = ALL.filter(c => CONFLICT_HEX.has(c.hex));
+  $("sources-body").innerHTML = `
+    <h3>色データの出典</h3>
+    <ul class="src-list">
+      <li>出典：<a href="${SOURCE.url}" target="_blank" rel="noopener">${esc(SOURCE.name)}</a>（${esc(SOURCE.file)}）</li>
+      <li>コミット：<a href="${SOURCE.commitUrl}" target="_blank" rel="noopener"><code>${esc(SOURCE.commit)}</code></a></li>
+      <li>ライセンス：${esc(SOURCE.license)} / ${esc(SOURCE.copyright)}</li>
+    </ul>
+    <p>英語の色名（原名）とHEXカラーコードは出典の値をそのまま使用しています。日本語の色名は、本ゲームの制作者が英語名を翻訳したものです。</p>
+    <p>出典のデータには1色ごとの元資料が記録されていないため、個々の色名がどの資料に由来するかは特定できません。塗料メーカーの商品色名・ブランド名・ゲーム作品などに由来すると判明した色は除外しています。</p>
+    <p>MITライセンスが適用されるのは色データ（英語の色名とHEX値）のみです。ゲーム本体（コード・デザイン・ルール）は色データとは別の著作物です。</p>
+    <h3>色データのライセンス全文</h3>
+    <pre class="license">${esc(SOURCE.licenseText)}</pre>
+    <h3>正解の色（色名に「ベージュ」を含む）${ANSWERS.length}色</h3>
+    <table class="src-table">${ANSWERS.map(row).join("")}</table>
+    <h3>不正解の色 ${DECOYS.length}色</h3>
+    <table class="src-table">${DECOYS.map(row).join("")}</table>
+    ${excluded.length ? `<h3>出題対象外（正解色と不正解色で同じカラーコード）${excluded.length}色</h3>
+    <table class="src-table">${excluded.map(row).join("")}</table>` : ""}`;
+}
+function openSources() {
+  const d = $("sources");
+  if (typeof d.showModal === "function") d.showModal(); else d.setAttribute("open", "");
+}
+function closeSources() {
+  const d = $("sources");
+  if (typeof d.close === "function") d.close(); else d.removeAttribute("open");
+}
+
+/* ---------------- 初期化 ---------------- */
+buildSources();
+$("btn-start").addEventListener("click", startGame);
+document.querySelectorAll("[data-open-sources]").forEach(b => b.addEventListener("click", openSources));
+$("btn-close-sources").addEventListener("click", closeSources);
+$("sources").addEventListener("click", e => { if (e.target === e.currentTarget) closeSources(); });
+
+// 動作確認用（ゲームには影響しない）
+window.__beige = { ALL, ANSWERS, DECOYS, NEAR, LEVELS, planAnswers, makeQuestion, deltaE2000, levelOf };
+</script>
+</body>
+</html>
