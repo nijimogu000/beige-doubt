@@ -14,8 +14,10 @@
 <meta property="og:title" content="ベージュダウト">
 <meta property="og:description" content="9色の中からベージュを探せ！10問連続正解を目指す色当てゲーム。">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://nijimogu000.github.io/beige-doubt/">
-<meta property="og:image" content="https://nijimogu000.github.io/beige-doubt/ogp.png">
+<!-- ↓ 公開URL確定後に差し替え（HTTPSの絶対URL） -->
+<meta property="og:url" content="https://USERNAME.github.io/REPOSITORY/">
+<!-- ↓ 公開URL確定後に差し替え（HTTPSの絶対URL＋/ogp.png） -->
+<meta property="og:image" content="https://USERNAME.github.io/REPOSITORY/ogp.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:locale" content="ja_JP">
@@ -86,6 +88,11 @@
   .rules ul { margin: 0; padding-left: 1.2em; }
   .rules li + li { margin-top: 4px; }
   #title .foot { margin-top: 20px; }
+  .updates { text-align: left; font-size: 13px; margin: -16px 0 32px; padding: 0 18px; }
+  .updates h2 { font-size: 13px; font-weight: 700; color: var(--sub); margin: 0 0 4px; letter-spacing: .05em; }
+  .updates ul { list-style: none; margin: 0; padding: 0; max-height: 7.5em; overflow-y: auto; }
+  .updates li { display: flex; gap: 12px; }
+  .updates time { color: var(--sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
   /* 出題 */
   .status {
@@ -174,6 +181,11 @@
   .src-list { padding-left: 1.2em; margin: 4px 0; }
   .src-list a { word-break: break-all; color: var(--fg); }
   .src-list code { font-size: 11px; word-break: break-all; }
+  .dlg-body .note { color: var(--sub); font-size: 12px; margin-top: -6px; }
+  .dlg-body p a { color: var(--fg); }
+  .license-box { margin: 8px 0 4px; }
+  .license-box summary { cursor: pointer; color: var(--sub); font-size: 12px; text-decoration: underline; }
+  .license-box[open] summary { margin-bottom: 6px; }
   .license {
     white-space: pre-wrap; word-break: break-word;
     font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; line-height: 1.5;
@@ -195,6 +207,13 @@
         <li>見た目がベージュっぽくても、名前に「ベージュ」がなければハズレです。</li>
         <li>1問でも間違えたら終了。10問連続正解でクリア。</li>
         <li>制限時間はありません。問題が進むほど色が似てきます。</li>
+      </ul>
+    </div>
+    <!-- 更新履歴：新しいものを上に1行ずつ追加 -->
+    <div class="updates">
+      <h2>更新履歴</h2>
+      <ul>
+        <li><time datetime="2026-12-02">2026.12.02</time>難易度を調整しました</li>
       </ul>
     </div>
     <button class="btn" id="btn-start" type="button">ゲームスタート</button>
@@ -646,6 +665,12 @@ const COLORS = [
  *  band: 不正解8色をこの範囲の色差から選ぶ（足りない場合は範囲に最も近い色で補う）
  *  MIN_DE: これ未満の色差は人の目でほぼ区別できないため、不正解色として使わない
  *  FINAL_MAX_AVG: FINALの正解色は「最も近い8色の平均色差」がこの値以下のものから選ぶ
+ *
+ *  RULES: 問題ごとの細かい調整（難易度表示とbandは LEVELS のまま）
+ *   - maxRef   : 正解色は、基準のベージュ（原名 "Beige"）との色差がこの値以下のものから選ぶ
+ *                （小さいほど「いかにもベージュ」な色が正解になる）
+ *   - maxCloser: 正解よりも基準のベージュに近い（＝ベージュらしく見える）不正解色を、何色まで混ぜてよいか
+ *   - margin   : それ以外の不正解色は、正解よりこの値以上ベージュから離れている必要がある
  * ========================================================= */
 const TOTAL = 10;
 const LEVELS = [
@@ -656,6 +681,18 @@ const LEVELS = [
 ];
 const MIN_DE = 1.0;
 const FINAL_MAX_AVG = 3.5;
+const RULES = {
+  1:  { maxRef: 12,       maxCloser: 0, margin: 8 },
+  2:  { maxRef: 12,       maxCloser: 0, margin: 8 },
+  3:  { maxRef: 12,       maxCloser: 0, margin: 8 },
+  4:  { maxRef: 12,       maxCloser: 0, margin: 3 },
+  5:  { maxRef: 12,       maxCloser: 0, margin: 3 },
+  6:  { maxRef: 14,       maxCloser: 1, margin: 0 },
+  7:  { maxRef: 16,       maxCloser: 2, margin: 0 },
+  8:  { maxRef: 20,       maxCloser: 3, margin: 0 },
+  9:  { maxRef: Infinity, maxCloser: 4, margin: 0 },
+  10: { maxRef: Infinity, maxCloser: 8, margin: 0 }
+};
 const levelOf = n => LEVELS.find(l => n >= l.from && n <= l.to);
 
 /* ---------------- 色計算 ---------------- */
@@ -750,53 +787,77 @@ function pushUnique(out, list, need) {
     out.push(x);
   }
 }
-function countUnique(list) { const s = new Set(list.map(x => x.c.hex)); return s.size; }
 
-// その難易度に向いた正解色か
-function fits(answer, level) {
+// 基準のベージュ（原名 "Beige"）との色差：「どれだけベージュらしく見えるか」の目安
+const BEIGE_REF = ANSWERS.find(c => c.en === "Beige") || ANSWERS[0];
+const REF_DE = new Map(PLAYABLE.map(c => [c.id, deltaE2000(BEIGE_REF.lab, c.lab)]));
+const refDE = c => REF_DE.get(c.id);
+
+// 問題 n のルールに沿って不正解色を最大8色選ぶ
+function pickDecoys(answer, n, randomize) {
+  const level = levelOf(n), rule = RULES[n];
   const near = NEAR.get(answer.id);
-  if (!level.band) { // FINAL：近い8色の平均色差が小さいもの
-    const top = [];
-    pushUnique(top, near, 8);
-    const avg = top.reduce((s, x) => s + x.de, 0) / top.length;
-    return top.length === 8 && avg <= FINAL_MAX_AVG;
+  const ar = refDE(answer);
+  // FINALは近い順、それ以外は色差の範囲内から（本番はランダム順）
+  let list = level.band ? near.filter(x => inBand(x.de, level.band)) : near;
+  if (randomize && level.band) list = shuffle(list);
+  const picked = [];
+  let closer = 0;
+  for (const x of list) {
+    if (picked.length >= 8) break;
+    if (picked.some(o => o.c.hex === x.c.hex || o.c.ja === x.c.ja)) continue;
+    const r = refDE(x.c);
+    if (r < ar) { if (closer >= rule.maxCloser) continue; closer++; }
+    else if (r < ar + rule.margin) continue;
+    picked.push(x);
   }
-  return countUnique(near.filter(x => inBand(x.de, level.band))) >= 8;
+  return { picked, closer };
+}
+
+// 問題 n の正解色として使えるか
+function canUse(answer, n) {
+  if (refDE(answer) > RULES[n].maxRef) return false;
+  const { picked } = pickDecoys(answer, n, false);
+  if (picked.length < 8) return false;
+  if (!levelOf(n).band) {
+    const avg = picked.reduce((s, x) => s + x.de, 0) / 8;
+    return avg <= FINAL_MAX_AVG;
+  }
+  return true;
 }
 
 // 判定結果は変わらないので、起動時に一度だけ計算してキャッシュする
-const FIT_CACHE = new Map(LEVELS.map(l => [l.name, new Set(ANSWERS.filter(a => fits(a, l)).map(a => a.id))]));
-const fitsCached = (a, level) => FIT_CACHE.get(level.name).has(a.id);
+const ELIGIBLE = {};
+for (let n = 1; n <= TOTAL; n++) ELIGIBLE[n] = new Set(ANSWERS.filter(a => canUse(a, n)).map(a => a.id));
+const fitsSlot = (a, n) => ELIGIBLE[n].has(a.id);
 
 // 1プレイ分の正解色を事前に割り当てる（できる限り重複なし）
 function planAnswers() {
-  const fits = fitsCached;
   const slots = [];
-  for (let n = 1; n <= TOTAL; n++) slots.push({ n, level: levelOf(n) });
+  for (let n = 1; n <= TOTAL; n++) slots.push(n);
   // 条件の厳しい問題から決める
-  const order = slots.slice().sort((a, b) =>
-    ANSWERS.filter(x => fits(x, a.level)).length - ANSWERS.filter(x => fits(x, b.level)).length);
+  const order = slots.slice().sort((a, b) => ELIGIBLE[a].size - ELIGIBLE[b].size);
   const used = new Set(), result = {};
   function solve(i) {
     if (i === order.length) return true;
-    const s = order[i];
-    for (const c of shuffle(ANSWERS.filter(x => !used.has(x.id) && fits(x, s.level)))) {
-      used.add(c.id); result[s.n] = c;
+    const n = order[i];
+    for (const c of shuffle(ANSWERS.filter(x => !used.has(x.id) && fitsSlot(x, n)))) {
+      used.add(c.id); result[n] = c;
       if (solve(i + 1)) return true;
-      used.delete(c.id); delete result[s.n];
+      used.delete(c.id); delete result[n];
     }
     return false;
   }
   if (solve(0)) return result;
-  // 重複なしで組めない場合：難易度条件を優先し、使用回数の少ない色から選ぶ
+  // 重複なしで組めない場合：問題ごとの条件を優先し、使用回数の少ない色から選ぶ
   const count = new Map();
-  for (const s of order) {
-    let cand = ANSWERS.filter(x => fits(x, s.level));
+  for (const n of order) {
+    let cand = ANSWERS.filter(x => fitsSlot(x, n));
     if (!cand.length) cand = ANSWERS;
     const min = Math.min(...cand.map(x => count.get(x.id) || 0));
     const pick = shuffle(cand.filter(x => (count.get(x.id) || 0) === min))[0];
     count.set(pick.id, (count.get(pick.id) || 0) + 1);
-    result[s.n] = pick;
+    result[n] = pick;
   }
   return result;
 }
@@ -804,17 +865,17 @@ function planAnswers() {
 function makeQuestion(n, answer) {
   const level = levelOf(n);
   const near = NEAR.get(answer.id);
-  const picked = [];
-  if (!level.band) {
-    pushUnique(picked, near, 8);
-  } else {
-    pushUnique(picked, shuffle(near.filter(x => inBand(x.de, level.band))), 8);
-    // 範囲内で足りなければ、範囲に近い色から補う
-    pushUnique(picked, near.slice().sort((x, y) => bandGap(x.de, level.band) - bandGap(y.de, level.band)), 8);
+  const { picked, closer } = pickDecoys(answer, n, true);
+  // 万一ルール内で8色そろわない場合は、色差の範囲に近い色で補う
+  if (picked.length < 8) {
+    const fill = level.band
+      ? near.slice().sort((x, y) => bandGap(x.de, level.band) - bandGap(y.de, level.band))
+      : near;
+    pushUnique(picked, fill, 8);
   }
   const panels = shuffle([answer, ...picked.map(x => x.c)]);
   return {
-    n, level: level.name, answer, panels,
+    n, level: level.name, answer, panels, closer,
     meanDE: picked.reduce((s, x) => s + x.de, 0) / picked.length
   };
 }
@@ -930,17 +991,12 @@ function buildSources() {
     </tr>`;
   const excluded = ALL.filter(c => CONFLICT_HEX.has(c.hex));
   $("sources-body").innerHTML = `
-    <h3>色データの出典</h3>
-    <ul class="src-list">
-      <li>出典：<a href="${SOURCE.url}" target="_blank" rel="noopener">${esc(SOURCE.name)}</a>（${esc(SOURCE.file)}）</li>
-      <li>コミット：<a href="${SOURCE.commitUrl}" target="_blank" rel="noopener"><code>${esc(SOURCE.commit)}</code></a></li>
-      <li>ライセンス：${esc(SOURCE.license)} / ${esc(SOURCE.copyright)}</li>
-    </ul>
-    <p>英語の色名（原名）とHEXカラーコードは出典の値をそのまま使用しています。日本語の色名は、本ゲームの制作者が英語名を翻訳したものです。</p>
-    <p>出典のデータには1色ごとの元資料が記録されていないため、個々の色名がどの資料に由来するかは特定できません。塗料メーカーの商品色名・ブランド名・ゲーム作品などに由来すると判明した色は除外しています。</p>
-    <p>MITライセンスが適用されるのは色データ（英語の色名とHEX値）のみです。ゲーム本体（コード・デザイン・ルール）は色データとは別の著作物です。</p>
-    <h3>色データのライセンス全文</h3>
-    <pre class="license">${esc(SOURCE.licenseText)}</pre>
+    <p>色名とカラーコードは、オープンソースの色名データ「<a href="${SOURCE.commitUrl}" target="_blank" rel="noopener">${esc(SOURCE.name)}</a>」（${esc(SOURCE.license)} / ${esc(SOURCE.copyright)}）を使用しています。日本語の色名は、英語の色名を翻訳したものです。</p>
+    <p class="note">※MITライセンスは色データにのみ適用されます。</p>
+    <details class="license-box">
+      <summary>ライセンス全文を表示</summary>
+      <pre class="license">${esc(SOURCE.licenseText)}</pre>
+    </details>
     <h3>正解の色（色名に「ベージュ」を含む）${ANSWERS.length}色</h3>
     <table class="src-table">${ANSWERS.map(row).join("")}</table>
     <h3>不正解の色 ${DECOYS.length}色</h3>
@@ -965,7 +1021,7 @@ $("btn-close-sources").addEventListener("click", closeSources);
 $("sources").addEventListener("click", e => { if (e.target === e.currentTarget) closeSources(); });
 
 // 動作確認用（ゲームには影響しない）
-window.__beige = { ALL, ANSWERS, DECOYS, NEAR, LEVELS, planAnswers, makeQuestion, deltaE2000, levelOf };
+window.__beige = { ALL, ANSWERS, DECOYS, NEAR, LEVELS, RULES, ELIGIBLE, refDE, planAnswers, makeQuestion, deltaE2000, levelOf };
 </script>
 </body>
 </html>
